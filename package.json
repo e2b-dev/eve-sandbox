@@ -1,0 +1,58 @@
+{
+  "name": "@e2b/eve-sandbox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "E2B sandbox backend for Vercel's Eve agent framework",
+  "keywords": [
+    "agent",
+    "e2b",
+    "eve",
+    "sandbox",
+    "vercel"
+  ],
+  "license": "MIT",
+  "files": [
+    "dist/**/*",
+    "src",
+    "README.md"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup src/index.ts --format esm --dts --clean",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint ."
+  },
+  "dependencies": {
+    "e2b": "^2.30.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.21",
+    "ai": "^7.0.0-beta.178",
+    "eve": "^0.11.1",
+    "oxfmt": "^0.55.0",
+    "oxlint": "^1.70.0",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.9"
+  },
+  "peerDependencies": {
+    "ai": "7.0.0-beta.178",
+    "eve": ">=0.11.1 <0.12.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
