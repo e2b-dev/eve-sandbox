@@ -1,4 +1,4 @@
-import { Sandbox, SandboxNotFoundError, NotFoundError } from "e2b";
+import { Sandbox, SandboxError, SandboxNotFoundError } from "e2b";
 import type { SandboxOpts } from "e2b";
 import {
   SandboxTemplateNotProvisionedError,
@@ -265,9 +265,14 @@ export function e2b(
         sandbox = await Sandbox.create(snapshot.snapshotId, createOptions);
       } catch (error) {
         // The named snapshot existed at lookup but is gone/unusable now (deleted
-        // between deploys, GC'd, etc.). Surface it as a provisioning error so Eve
-        // re-runs prewarm instead of bubbling a raw provider error.
-        if (error instanceof NotFoundError) {
+        // between deploys, GC'd, etc.). E2B reports this as a 404 `SandboxError`
+        // ("template '<id>' not found"), not a typed not-found error — so match
+        // on that and surface a provisioning error, letting Eve re-run prewarm
+        // instead of bubbling a raw provider error.
+        const isMissing =
+          error instanceof SandboxNotFoundError ||
+          (error instanceof SandboxError && /not found|\b404\b/i.test(error.message));
+        if (isMissing) {
           throw new SandboxTemplateNotProvisionedError({
             backendName: BACKEND_NAME,
             templateKey: input.templateKey,
