@@ -72,19 +72,14 @@ export function createE2BInternalSession(sandbox: Sandbox, id: string): E2BSessi
     async removePath({ path, force, recursive, abortSignal }) {
       abortSignal?.throwIfAborted();
 
-      // Simple case: an API-level remove. No remote process to leak on abort,
-      // and (without `force`) a missing path errors — matching Eve's contract.
-      if (!force && !recursive) {
-        await sandbox.files.remove(path, abortSignal ? { signal: abortSignal } : undefined);
-        return;
-      }
-
-      // E2B's `files.remove` has no force/recursive flags, so emulate Eve's
-      // semantics with `rm`: `-f` ignores missing paths, `-r` removes non-empty
-      // dirs. Run it in the background so an abort actually kills the remote
-      // `rm` (a foreground request abort only cancels the client wait).
-      const flags = `-${recursive ? "r" : ""}${force ? "f" : ""}`;
-      const command = `rm ${flags} -- ${shellQuote(path)}`;
+      // E2B's `files.remove` has no force/recursive flags and is idempotent (it
+      // does NOT error on a missing path), so map straight to `rm` to honor
+      // Eve's contract — same as eve's own backends: `-f` ignores missing paths,
+      // `-r` removes non-empty dirs, and a plain `rm` still errors on a missing
+      // path. Run it in the background so an abort actually kills the remote `rm`
+      // (a foreground request abort only cancels the client wait).
+      const flags = `${recursive ? "r" : ""}${force ? "f" : ""}`;
+      const command = `rm ${flags ? `-${flags} ` : ""}-- ${shellQuote(path)}`;
       const process = await createSandboxProcess(abortSignal, ({ onStdout, onStderr }) =>
         sandbox.commands.run(command, {
           background: true,
