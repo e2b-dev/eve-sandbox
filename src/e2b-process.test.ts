@@ -1,18 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CommandExitError } from "e2b";
 import { createSandboxProcess } from "./e2b-process";
-
-async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let out = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) out += decoder.decode(value, { stream: true });
-  }
-  return out + decoder.decode();
-}
+import { streamToString } from "./stream-utils";
 
 describe("createSandboxProcess", () => {
   it("streams stdout/stderr and resolves the exit code", async () => {
@@ -24,8 +13,8 @@ describe("createSandboxProcess", () => {
       return Promise.resolve({ pid: 7, wait: async () => ({ exitCode: 0 }), kill });
     });
     expect(process.pid).toBe(7);
-    expect(await readAll(process.stdout)).toBe("hello world");
-    expect(await readAll(process.stderr)).toBe("warn");
+    expect(await streamToString(process.stdout)).toBe("hello world");
+    expect(await streamToString(process.stderr)).toBe("warn");
     expect(await process.wait()).toEqual({ exitCode: 0 });
   });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SandboxProcess } from "eve/sandbox";
 import { buildSandboxSession, type E2BSessionPrimitives } from "./build-sandbox-session";
+import { streamToBuffer } from "./stream-utils";
 
 function textStream(content: string): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({
@@ -9,17 +10,6 @@ function textStream(content: string): ReadableStream<Uint8Array> {
       controller.close();
     },
   });
-}
-
-async function drain(stream: ReadableStream<Uint8Array>): Promise<Buffer> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) chunks.push(value);
-  }
-  return Buffer.concat(chunks);
 }
 
 function syntheticProcess(input: {
@@ -152,7 +142,7 @@ describe("buildSandboxSession", () => {
         resolvePath: (path) => `/workspace/${path}`,
         writeFile: async ({ path, content }) => {
           capturedPath = path;
-          capturedBytes = await drain(content);
+          capturedBytes = await streamToBuffer(content);
         },
       }),
     );
@@ -173,7 +163,7 @@ describe("buildSandboxSession", () => {
       createTestPrimitives({
         resolvePath: (path) => `/workspace/${path}`,
         writeFile: async ({ content }) => {
-          capturedBytes = await drain(content);
+          capturedBytes = await streamToBuffer(content);
         },
       }),
     );
@@ -196,7 +186,7 @@ describe("buildSandboxSession", () => {
         resolvePath: (path) => `/workspace/${path}`,
         writeFile: async ({ path, content }) => {
           capturedPath = path;
-          capturedBytes = await drain(content);
+          capturedBytes = await streamToBuffer(content);
         },
       }),
     );
@@ -248,7 +238,7 @@ describe("buildSandboxSession", () => {
     const stream = await session.readFile({ path: "f.txt" });
 
     expect(stream).not.toBeNull();
-    expect((await drain(stream as ReadableStream<Uint8Array>)).toString("utf8")).toBe(
+    expect((await streamToBuffer(stream as ReadableStream<Uint8Array>)).toString("utf8")).toBe(
       "streamed content",
     );
   });
