@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SandboxSession } from "eve/sandbox";
 import { e2b } from "../src/index";
 import { buildSandboxSession, type E2BSessionPrimitives } from "../src/build-sandbox-session";
+import { bufferToStream } from "../src/stream-utils";
 
 describe("SandboxBackend contract", () => {
   it("e2b() exposes the backend surface Eve calls", () => {
@@ -35,13 +36,7 @@ describe("SandboxBackend contract", () => {
 });
 
 function streamOf(text: string): ReadableStream<Uint8Array> {
-  const enc = new TextEncoder();
-  return new ReadableStream<Uint8Array>({
-    start(c) {
-      if (text) c.enqueue(enc.encode(text));
-      c.close();
-    },
-  });
+  return bufferToStream(Buffer.from(text, "utf8"));
 }
 
 function createTestPrimitives(): E2BSessionPrimitives {

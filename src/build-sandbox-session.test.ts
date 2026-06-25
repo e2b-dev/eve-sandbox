@@ -1,15 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SandboxProcess } from "eve/sandbox";
 import { buildSandboxSession, type E2BSessionPrimitives } from "./build-sandbox-session";
-import { streamToBuffer } from "./stream-utils";
+import { bufferToStream, streamToBuffer } from "./stream-utils";
 
 function textStream(content: string): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      if (content) controller.enqueue(new TextEncoder().encode(content));
-      controller.close();
-    },
-  });
+  return bufferToStream(Buffer.from(content, "utf8"));
 }
 
 function syntheticProcess(input: {
@@ -370,10 +365,5 @@ describe("buildSandboxSession", () => {
 
 /** Byte-exact stream (avoids utf-8 round-tripping for binary fixtures). */
 function textStreamFromBytes(bytes: Uint8Array): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(new Uint8Array(bytes));
-      controller.close();
-    },
-  });
+  return bufferToStream(bytes);
 }
