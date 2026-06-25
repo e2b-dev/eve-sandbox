@@ -95,10 +95,10 @@ export function createE2BInternalSession(sandbox: Sandbox, id: string): E2BSessi
         }),
       );
       // Start draining stderr now, but only await it if the command fails.
-      const stderrText = streamToString(process.stderr);
+      const stderrPromise = streamToString(process.stderr);
       const { exitCode } = await process.wait();
       if (exitCode !== 0) {
-        const stderr = await stderrText;
+        const stderr = await stderrPromise;
         throw new Error(`Failed to remove "${path}" (exit ${exitCode}): ${stderr}`);
       }
     },
@@ -139,11 +139,11 @@ async function runForResult(
   command: string,
 ): Promise<{ exitCode: number; stdout: string; stderr: string }> {
   try {
-    const r = await sandbox.commands.run(command, {
+    const { exitCode, stdout, stderr } = await sandbox.commands.run(command, {
       background: false,
       timeoutMs: 0,
     });
-    return { exitCode: r.exitCode, stdout: r.stdout, stderr: r.stderr };
+    return { exitCode, stdout, stderr };
   } catch (error) {
     if (error instanceof CommandExitError) {
       return { exitCode: error.exitCode, stdout: error.stdout, stderr: error.stderr };

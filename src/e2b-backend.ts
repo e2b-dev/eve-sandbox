@@ -6,7 +6,6 @@ import {
   type SandboxBackendCreateInput,
   type SandboxBackendHandle,
   type SandboxBackendPrewarmInput,
-  type SandboxSession,
   type SandboxNetworkPolicy,
 } from "eve/sandbox";
 import { buildSandboxSession } from "./build-sandbox-session";
@@ -153,6 +152,13 @@ export function e2b(
     await sandbox.updateNetwork(toE2BNetworkUpdate(policy));
   }
 
+  /** Create a sandbox from the configured base template (or E2B's default). */
+  function createConfiguredSandbox(createOptions: SandboxOpts): Promise<Sandbox> {
+    return options.template
+      ? Sandbox.create(options.template, createOptions)
+      : Sandbox.create(createOptions);
+  }
+
   function makeHandle(
     sandbox: Sandbox,
     sessionKey: string,
@@ -234,9 +240,7 @@ export function e2b(
 
       // templateKey === null → no bootstrap/seeds: create from the base template.
       if (input.templateKey === null) {
-        const sandbox = options.template
-          ? await Sandbox.create(options.template, createOptions)
-          : await Sandbox.create(createOptions);
+        const sandbox = await createConfiguredSandbox(createOptions);
         try {
           await ensureWorkspace(sandbox);
           await applyInitialNetworkPolicy(sandbox, options.networkPolicy);
@@ -286,9 +290,7 @@ export function e2b(
       const build = async (): Promise<string> => {
         input.log?.(`creating E2B template sandbox for "${input.templateKey}"`);
         const createOptions = baseCreateOptions(`template:${input.templateKey}`);
-        const sandbox = options.template
-          ? await Sandbox.create(options.template, createOptions)
-          : await Sandbox.create(createOptions);
+        const sandbox = await createConfiguredSandbox(createOptions);
         try {
           await ensureWorkspace(sandbox);
           // Match the Vercel backend: framework base setup runs unrestricted,
@@ -296,16 +298,16 @@ export function e2b(
           // under it. (No-op for the default "allow-all".)
           await applyInitialNetworkPolicy(sandbox, options.networkPolicy);
           const internal = createE2BInternalSession(sandbox, input.templateKey);
-          const session: SandboxSession = buildSandboxSession(internal, (policy) =>
-            sandbox.updateNetwork(toE2BNetworkUpdate(policy)),
-          );
+          const setNetworkPolicy = (policy: SandboxNetworkPolicy) =>
+            sandbox.updateNetwork(toE2BNetworkUpdate(policy));
+          const session = buildSandboxSession(internal, setNetworkPolicy);
 
           if (input.bootstrap) {
             input.log?.("running sandbox bootstrap");
             await input.bootstrap({
               use: async (useOptions?: E2BSandboxUseOptions) => {
                 if (useOptions?.networkPolicy) {
-                  await sandbox.updateNetwork(toE2BNetworkUpdate(useOptions.networkPolicy));
+                  await setNetworkPolicy(useOptions.networkPolicy);
                 }
                 return session;
               },

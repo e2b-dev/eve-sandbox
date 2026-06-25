@@ -87,16 +87,14 @@ export async function createSandboxProcess(
     stdout,
     stderr,
     async wait(): Promise<{ exitCode: number }> {
-      let result: { exitCode: number } | undefined;
       try {
-        result = await exit;
+        const result = await exit;
+        if (!abortSignal?.aborted) return result;
       } catch (error) {
         if (!abortSignal?.aborted) throw error;
       }
-      if (abortSignal?.aborted) {
-        throw abortSignal.reason ?? new DOMException("Aborted", "AbortError");
-      }
-      return result as { exitCode: number };
+      // Aborted: surface the abort reason regardless of how `exit` settled.
+      throw abortSignal?.reason ?? new DOMException("Aborted", "AbortError");
     },
     async kill(): Promise<void> {
       await handle.kill();
