@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       e2b:
-        specifier: ^2.30.1
-        version: 2.30.1
+        specifier: ^2.30.6
+        version: 2.30.6
     devDependencies:
       '@changesets/cli':
         specifier: ^2.27.0
@@ -1113,8 +1113,8 @@ packages:
   dockerfile-ast@0.7.1:
     resolution: {integrity: sha512-oX/A4I0EhSkGqrFv0YuvPkBUSYp1XiY8O8zAKc8Djglx8ocz+JfOr8gP0ryRMC2myqvDLagmnZaU9ot1vG2ijw==}
 
-  e2b@2.30.1:
-    resolution: {integrity: sha512-PPUlZAQbXtmxbcHWjbpw+ImbfQScgosmMJ/1XMu7gZrv/r+gANVdpDt0SPZ7GVMotX0So1HdokJm72Uh1tCTOw==}
+  e2b@2.30.6:
+    resolution: {integrity: sha512-VDw/n4uquLJpRwFx9fmloTi1W/0vKIdAqv4YAZdGzGC1HcR7ODgf2WbAz2JYPpD35QipTHaXAinK1zRFJ1u7iQ==}
     engines: {node: '>=20.18.1'}
 
   enquirer@2.4.1:
@@ -2854,7 +2854,7 @@ snapshots:
       vscode-languageserver-textdocument: 1.0.12
       vscode-languageserver-types: 3.18.0
 
-  e2b@2.30.1:
+  e2b@2.30.6:
     dependencies:
       '@bufbuild/protobuf': 2.12.0
       '@connectrpc/connect': 2.0.0-rc.3(@bufbuild/protobuf@2.12.0)
