@@ -8,36 +8,53 @@ describe("toE2BNetworkUpdate", () => {
     expect(toE2BNetworkUpdate("deny-all")).toEqual({ allowInternetAccess: false });
   });
 
-  it("maps a string allow-list to allowOut", () => {
+  it("maps a string allow-list to allowOut + a catch-all denyOut", () => {
+    // E2B requires ALL_TRAFFIC in denyOut for an allowOut to actually restrict.
     expect(toE2BNetworkUpdate({ allow: ["github.com", "*.npmjs.org"] })).toEqual({
       allowOut: ["github.com", "*.npmjs.org"],
+      denyOut: ["0.0.0.0/0"],
     });
   });
 
-  it('translates the catch-all "*" to 0.0.0.0/0', () => {
+  it("treats an empty allow-list as deny-all", () => {
+    expect(toE2BNetworkUpdate({ allow: [] })).toEqual({ allowInternetAccess: false });
+  });
+
+  it('treats a bare catch-all "*" as allow-all', () => {
     expect(toE2BNetworkUpdate({ allow: ["github.com", "*"] })).toEqual({
-      allowOut: ["github.com", "0.0.0.0/0"],
+      allowInternetAccess: true,
     });
     // Record form with an empty catch-all rule list.
     expect(toE2BNetworkUpdate({ allow: { "github.com": [], "*": [] } })).toEqual({
-      allowOut: ["github.com", "0.0.0.0/0"],
+      allowInternetAccess: true,
     });
   });
 
-  it("maps record-form header transforms to E2B rules", () => {
+  it("maps record-form header transforms to E2B rules (allow-list)", () => {
     expect(
+      toE2BNetworkUpdate({
+        allow: {
+          "api.openai.com": [{ transform: [{ headers: { Authorization: "Bearer x" } }] }],
+        },
+      }),
+    ).toEqual({
+      allowOut: ["api.openai.com"],
+      denyOut: ["0.0.0.0/0"],
+      rules: {
+        "api.openai.com": [{ transform: { headers: { Authorization: "Bearer x" } } }],
+      },
+    });
+  });
+
+  it("throws on a transform combined with a catch-all allow", () => {
+    expect(() =>
       toE2BNetworkUpdate({
         allow: {
           "api.openai.com": [{ transform: [{ headers: { Authorization: "Bearer x" } }] }],
           "*": [],
         },
       }),
-    ).toEqual({
-      allowOut: ["api.openai.com", "0.0.0.0/0"],
-      rules: {
-        "api.openai.com": [{ transform: { headers: { Authorization: "Bearer x" } } }],
-      },
-    });
+    ).toThrowError(/transform/i);
   });
 
   it("folds subnets.allow into allowOut and subnets.deny into denyOut", () => {
@@ -48,7 +65,7 @@ describe("toE2BNetworkUpdate", () => {
       }),
     ).toEqual({
       allowOut: ["github.com", "10.1.0.0/16"],
-      denyOut: ["10.0.0.0/8"],
+      denyOut: ["0.0.0.0/0", "10.0.0.0/8"],
     });
   });
 

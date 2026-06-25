@@ -1,26 +1,32 @@
 import type { SandboxNetworkRule, SandboxNetworkUpdate } from "e2b";
 import type { SandboxNetworkPolicy } from "eve/sandbox";
 
+/** E2B's catch-all egress sentinel (every host / all traffic). */
+const ALL_TRAFFIC = "0.0.0.0/0";
+
 /**
  * Translate Eve's {@link SandboxNetworkPolicy} (which follows the upstream
  * `NetworkPolicy` shape) into E2B's {@link SandboxNetworkUpdate}.
  *
- * Coverage:
- * - `"allow-all"` / `"deny-all"` → `allowInternetAccess` toggle.
- * - `{ allow }` as a string list → `allowOut` (only those hosts/CIDRs).
- * - `{ allow }` as a record → `allowOut` (the keys) + per-domain `rules` for any
- *   header `transform`s.
- * - the catch-all `"*"` → E2B's `0.0.0.0/0` (allow all egress).
- * - `subnets.allow` is folded into `allowOut`; `subnets.deny` into `denyOut`.
+ * E2B's egress model, which drives every branch here:
+ * - When `allowOut` is unset, all egress is allowed; `denyOut` then carves out
+ *   exceptions.
+ * - To *restrict* egress to an allow-list you must set `allowOut` AND include
+ *   `ALL_TRAFFIC` in `denyOut` (E2B rejects a domain `allowOut` without it).
+ * - Allowed entries always take precedence over denied ones, so you cannot deny
+ *   a subset of an allowed range.
  *
- * Not supported by E2B (we throw rather than silently dropping a
- * security-relevant directive):
- * - per-rule `match` conditions (method/path/header/query matching),
- * - `forwardURL` request proxying,
- * - transforms on the catch-all `"*"` (E2B has no global per-request transform), and
- * - a catch-all allow combined with `subnets.deny`: the upstream model makes
- *   deny win, but E2B makes allow win, so the deny would be silently defeated —
- *   we throw.
+ * Mapping:
+ * - `"allow-all"` / catch-all `"*"` with no exclusions → `allowInternetAccess`.
+ * - `"deny-all"` / an empty allow-list → `allowInternetAccess: false`.
+ * - catch-all `"*"` + `subnets.deny` → unset `allowOut`, deny the listed CIDRs.
+ * - an allow-list → `allowOut` + `denyOut: [ALL_TRAFFIC, …subnets.deny]`, plus
+ *   per-domain `rules` for header `transform`s.
+ *
+ * Not expressible in E2B — we throw rather than silently weaken the policy:
+ * - per-rule `match` conditions and `forwardURL` proxying,
+ * - any header `transform` combined with a catch-all allow (a transform host
+ *   must be allow-listed, which an allow-all can't also be).
  */
 export function toE2BNetworkUpdate(policy: SandboxNetworkPolicy): SandboxNetworkUpdate {
   if (policy === "allow-all") {
@@ -31,7 +37,6 @@ export function toE2BNetworkUpdate(policy: SandboxNetworkPolicy): SandboxNetwork
   }
 
   const allowOut: string[] = [];
-  const denyOut: string[] = [];
   const rules: Record<string, SandboxNetworkRule[]> = {};
   let hasCatchAll = false;
 
@@ -39,25 +44,19 @@ export function toE2BNetworkUpdate(policy: SandboxNetworkPolicy): SandboxNetwork
 
   if (Array.isArray(allow)) {
     for (const entry of allow) {
-      if (entry === "*" || entry === "0.0.0.0/0") {
-        hasCatchAll = true;
-        allowOut.push(ALL_TRAFFIC);
-      } else {
-        allowOut.push(entry);
-      }
+      if (entry === "*" || entry === ALL_TRAFFIC) hasCatchAll = true;
+      else allowOut.push(entry);
     }
   } else if (allow && typeof allow === "object") {
     for (const [domain, domainRules] of Object.entries(allow)) {
-      if (domain === "*" || domain === "0.0.0.0/0") {
+      if (domain === "*" || domain === ALL_TRAFFIC) {
         if (domainRules.length > 0) {
           throw new Error(
             `E2B network policy cannot apply transform rules to the catch-all ` +
-              `"${domain}" — E2B has no global per-request transform. Use a backend ` +
-              `that supports it.`,
+              `"${domain}" — E2B has no global per-request transform.`,
           );
         }
         hasCatchAll = true;
-        allowOut.push(ALL_TRAFFIC);
         continue;
       }
       allowOut.push(domain);
@@ -67,39 +66,41 @@ export function toE2BNetworkUpdate(policy: SandboxNetworkPolicy): SandboxNetwork
   }
 
   if (subnets?.allow) allowOut.push(...subnets.allow);
-  if (subnets?.deny) denyOut.push(...subnets.deny);
+  const subnetDeny = subnets?.deny ?? [];
 
   // A catch-all allow means "allow everything", so the specific allow entries
-  // are redundant. To also honor `subnets.deny` we express it the way E2B does
-  // by default: OMIT `allowOut` (E2B allows all egress when it is unset) and
-  // list the exclusions in `denyOut`. Putting 0.0.0.0/0 in `allowOut` instead
-  // would let E2B's allow-precedence ("allowed entries always take precedence
-  // over denied entries") silently defeat the deny.
-  if (hasCatchAll && denyOut.length > 0) {
+  // are redundant. E2B has no allow-list that also permits everything, so we
+  // lean on its default (unset `allowOut` = allow all egress) and put any
+  // exclusions in `denyOut`.
+  if (hasCatchAll) {
     if (Object.keys(rules).length > 0) {
-      // A per-domain transform only applies to a host that is in `allowOut`,
-      // which contradicts the empty `allowOut` that an allow-all requires. We
-      // can't honor allow-all + per-domain transforms + deny at once, so refuse.
+      // A per-domain transform requires its host in `allowOut`, which would turn
+      // this into an allow-list (E2B then demands ALL_TRAFFIC in denyOut) — the
+      // opposite of allow-all. Can't honor "allow everything" + a transform.
       throw new Error(
-        `E2B network policy cannot combine a catch-all allow ("*") with both ` +
-          `\`subnets.deny\` and per-domain transform rules. Drop the catch-all ` +
-          `and list explicit allowed hosts, or remove the transforms.`,
+        `E2B network policy cannot combine a catch-all allow ("*") with per-domain ` +
+          `transform rules. List explicit allowed hosts instead.`,
       );
     }
-    return { denyOut };
+    return subnetDeny.length > 0 ? { denyOut: subnetDeny } : { allowInternetAccess: true };
   }
 
-  const update: SandboxNetworkUpdate = {};
-  // Anything not explicitly allowed is denied (matches the upstream semantics) by
-  // restricting egress to the allow-list. An empty allow-list means deny-all.
-  update.allowOut = allowOut;
-  if (denyOut.length > 0) update.denyOut = denyOut;
+  // Allow-list mode. An empty list allows nothing → deny-all.
+  if (allowOut.length === 0) {
+    return { allowInternetAccess: false };
+  }
+
+  // Restricting to an allow-list requires ALL_TRAFFIC in `denyOut`; allow takes
+  // precedence, so the listed hosts pass and everything else is denied.
+  // (`subnets.deny` is already covered by the catch-all deny — listing it again
+  // is informational; note a deny *within* an allowed range can't be honored.)
+  const update: SandboxNetworkUpdate = {
+    allowOut,
+    denyOut: subnetDeny.length > 0 ? [ALL_TRAFFIC, ...subnetDeny] : [ALL_TRAFFIC],
+  };
   if (Object.keys(rules).length > 0) update.rules = rules;
   return update;
 }
-
-/** E2B's catch-all egress sentinel. */
-const ALL_TRAFFIC = "0.0.0.0/0";
 
 function mapDomainRules(
   domain: string,
