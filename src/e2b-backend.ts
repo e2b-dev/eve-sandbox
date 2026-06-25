@@ -9,15 +9,15 @@ import {
   type SandboxSession,
   type SandboxNetworkPolicy,
 } from "eve/sandbox";
-import { buildSandboxSession } from "./build-sandbox-session.js";
-import { createE2BInternalSession, ensureWorkspace } from "./internal-session.js";
-import { toE2BNetworkUpdate } from "./network-policy.js";
+import { buildSandboxSession } from "./build-sandbox-session";
+import { createE2BInternalSession, ensureWorkspace } from "./internal-session";
+import { toE2BNetworkUpdate } from "./network-policy";
 import {
   ensureSnapshot,
   findSnapshotByName,
   sanitizeSnapshotName,
   type ConnectionOptions,
-} from "./snapshot.js";
+} from "./snapshot";
 
 const BACKEND_NAME = "e2b";
 

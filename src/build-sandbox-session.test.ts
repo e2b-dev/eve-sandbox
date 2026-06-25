@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SandboxProcess } from "eve/sandbox";
-import { buildSandboxSession, type E2BSessionPrimitives } from "./build-sandbox-session.js";
+import { buildSandboxSession, type E2BSessionPrimitives } from "./build-sandbox-session";
 
 function textStream(content: string): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({

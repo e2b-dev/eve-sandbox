@@ -8,7 +8,7 @@ vi.mock("e2b", () => ({
   },
 }));
 
-import { sanitizeSnapshotName, findSnapshotByName, ensureSnapshot } from "./snapshot.js";
+import { sanitizeSnapshotName, findSnapshotByName, ensureSnapshot } from "./snapshot";
 
 /** A fake paginator over the given pages of SnapshotInfo items. */
 function paginator(pages: Array<Array<{ snapshotId: string; names: string[] }>>) {

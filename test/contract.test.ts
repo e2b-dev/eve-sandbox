@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SandboxSession } from "eve/sandbox";
-import { e2b } from "../src/index.js";
-import { buildSandboxSession, type E2BSessionPrimitives } from "../src/build-sandbox-session.js";
+import { e2b } from "../src/index";
+import { buildSandboxSession, type E2BSessionPrimitives } from "../src/build-sandbox-session";
 
 describe("SandboxBackend contract", () => {
   it("e2b() exposes the backend surface Eve calls", () => {

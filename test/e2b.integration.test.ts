@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Sandbox } from "e2b";
-import { e2b } from "../src/index.js";
+import { e2b } from "../src/index";
 
 // Live test: only runs when E2B_API_KEY is set. It boots a real sandbox, so it
 // is slow and billable. Run with: E2B_API_KEY=... npm test

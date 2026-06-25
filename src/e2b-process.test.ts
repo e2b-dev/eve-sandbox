@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CommandExitError } from "e2b";
-import { createSandboxProcess } from "./e2b-process.js";
+import { createSandboxProcess } from "./e2b-process";
 
 async function readAll(stream: ReadableStream<Uint8Array>): Promise<string> {
   const reader = stream.getReader();

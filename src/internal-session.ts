@@ -1,8 +1,8 @@
 import { FileNotFoundError, CommandExitError } from "e2b";
 import type { Sandbox, CommandStartOpts } from "e2b";
 import type { SandboxSpawnOptions } from "eve/sandbox";
-import { createSandboxProcess } from "./e2b-process.js";
-import type { E2BSessionPrimitives } from "./build-sandbox-session.js";
+import { createSandboxProcess } from "./e2b-process";
+import type { E2BSessionPrimitives } from "./build-sandbox-session";
 
 /**
  * Eve roots every sandbox at `/workspace`. E2B's default working directory is

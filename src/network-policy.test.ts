@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SandboxNetworkPolicy } from "eve/sandbox";
-import { toE2BNetworkUpdate } from "./network-policy.js";
+import { toE2BNetworkUpdate } from "./network-policy";
 
 describe("toE2BNetworkUpdate", () => {
   it("maps the coarse policies to allowInternetAccess", () => {
