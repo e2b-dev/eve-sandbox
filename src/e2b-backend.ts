@@ -182,9 +182,9 @@ export function e2b(
           sessionKey,
         };
       },
-      // No-op: rely on `autoPause` + Eve's reconnect, matching the Vercel
-      // backend (whose dispose() is also a no-op). Killing here would drop
-      // background work and force Eve to re-create without rerunning onSession().
+      // No-op: rely on `autoPause` + Eve's reconnect, matching the upstream
+      // reference backend (whose dispose() is also a no-op). Killing here would
+      // drop background work and force Eve to re-create without rerunning onSession().
       async dispose() {},
     };
   }
@@ -293,9 +293,9 @@ export function e2b(
         const sandbox = await createConfiguredSandbox(createOptions);
         try {
           await ensureWorkspace(sandbox);
-          // Match the Vercel backend: framework base setup runs unrestricted,
-          // then the configured policy applies, then authored bootstrap runs
-          // under it. (No-op for the default "allow-all".)
+          // Match the upstream reference backend: framework base setup runs
+          // unrestricted, then the configured policy applies, then authored
+          // bootstrap runs under it. (No-op for the default "allow-all".)
           await applyInitialNetworkPolicy(sandbox, options.networkPolicy);
           const internal = createE2BInternalSession(sandbox, input.templateKey);
           const setNetworkPolicy = (policy: SandboxNetworkPolicy) =>

@@ -52,10 +52,28 @@ describe("toE2BNetworkUpdate", () => {
     });
   });
 
-  it("throws on a catch-all allow combined with subnets.deny (precedence mismatch)", () => {
+  it("maps a catch-all allow + subnets.deny to denyOut only (E2B's allow-all default)", () => {
+    // Omitting allowOut leaves E2B allowing all egress, so the deny is actually
+    // enforced — unlike putting 0.0.0.0/0 in allowOut, where allow would win.
+    expect(toE2BNetworkUpdate({ allow: ["*"], subnets: { deny: ["10.0.0.0/8"] } })).toEqual({
+      denyOut: ["10.0.0.0/8"],
+    });
+    // Specific allows alongside the catch-all are redundant and dropped.
+    expect(
+      toE2BNetworkUpdate({ allow: ["github.com", "*"], subnets: { deny: ["10.0.0.0/8"] } }),
+    ).toEqual({ denyOut: ["10.0.0.0/8"] });
+  });
+
+  it("throws on a catch-all allow combined with subnets.deny AND transforms", () => {
     expect(() =>
-      toE2BNetworkUpdate({ allow: ["*"], subnets: { deny: ["10.0.0.0/8"] } }),
-    ).toThrowError(/catch-all allow/i);
+      toE2BNetworkUpdate({
+        allow: {
+          "*": [],
+          "api.openai.com": [{ transform: [{ headers: { Authorization: "Bearer x" } }] }],
+        },
+        subnets: { deny: ["10.0.0.0/8"] },
+      }),
+    ).toThrowError(/transform/i);
   });
 
   it('throws on a transform attached to the catch-all "*"', () => {

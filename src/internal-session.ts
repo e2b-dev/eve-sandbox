@@ -112,8 +112,8 @@ export function createE2BInternalSession(sandbox: Sandbox, id: string): E2BSessi
 export async function ensureWorkspace(sandbox: Sandbox): Promise<void> {
   const quoted = shellQuote(WORKSPACE_ROOT);
   // Try without sudo first (a template may already grant write at the root or
-  // not ship sudo), then fall back to sudo + chown — mirrors how Eve's Vercel
-  // backend runs its base-setup step. E2B's base template needs the sudo path.
+  // not ship sudo), then fall back to sudo + chown — mirrors how the upstream
+  // reference backend runs its base-setup step. E2B's base template needs sudo.
   const plain = await runForResult(sandbox, `mkdir -p ${quoted}`);
   if (plain.exitCode === 0) return;
 

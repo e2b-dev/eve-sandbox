@@ -1,4 +1,4 @@
-// Byte-stream helpers, mirrored from Vercel's eve (Apache-2.0):
+// Byte-stream helpers, mirrored from eve (Apache-2.0):
 // https://github.com/vercel/eve/blob/main/packages/eve/src/execution/sandbox/stream-utils.ts
 
 /**

@@ -2,7 +2,7 @@ import type { SandboxNetworkRule, SandboxNetworkUpdate } from "e2b";
 import type { SandboxNetworkPolicy } from "eve/sandbox";
 
 /**
- * Translate Eve's {@link SandboxNetworkPolicy} (which is Vercel's
+ * Translate Eve's {@link SandboxNetworkPolicy} (which follows the upstream
  * `NetworkPolicy` shape) into E2B's {@link SandboxNetworkUpdate}.
  *
  * Coverage:
@@ -18,8 +18,9 @@ import type { SandboxNetworkPolicy } from "eve/sandbox";
  * - per-rule `match` conditions (method/path/header/query matching),
  * - `forwardURL` request proxying,
  * - transforms on the catch-all `"*"` (E2B has no global per-request transform), and
- * - a catch-all allow combined with `subnets.deny`: Vercel makes deny win, but
- *   E2B makes allow win, so the deny would be silently defeated — we throw.
+ * - a catch-all allow combined with `subnets.deny`: the upstream model makes
+ *   deny win, but E2B makes allow win, so the deny would be silently defeated —
+ *   we throw.
  */
 export function toE2BNetworkUpdate(policy: SandboxNetworkPolicy): SandboxNetworkUpdate {
   if (policy === "allow-all") {
@@ -52,7 +53,7 @@ export function toE2BNetworkUpdate(policy: SandboxNetworkPolicy): SandboxNetwork
           throw new Error(
             `E2B network policy cannot apply transform rules to the catch-all ` +
               `"${domain}" — E2B has no global per-request transform. Use a backend ` +
-              `that supports it (e.g. vercel()).`,
+              `that supports it.`,
           );
         }
         hasCatchAll = true;
@@ -68,20 +69,28 @@ export function toE2BNetworkUpdate(policy: SandboxNetworkPolicy): SandboxNetwork
   if (subnets?.allow) allowOut.push(...subnets.allow);
   if (subnets?.deny) denyOut.push(...subnets.deny);
 
-  // Vercel makes deny take precedence; E2B makes allow take precedence. With a
-  // catch-all allow, an E2B `denyOut` is silently overridden — refuse rather
-  // than produce a policy weaker than the author asked for.
+  // A catch-all allow means "allow everything", so the specific allow entries
+  // are redundant. To also honor `subnets.deny` we express it the way E2B does
+  // by default: OMIT `allowOut` (E2B allows all egress when it is unset) and
+  // list the exclusions in `denyOut`. Putting 0.0.0.0/0 in `allowOut` instead
+  // would let E2B's allow-precedence ("allowed entries always take precedence
+  // over denied entries") silently defeat the deny.
   if (hasCatchAll && denyOut.length > 0) {
-    throw new Error(
-      `E2B network policy cannot combine a catch-all allow ("*") with ` +
-        `\`subnets.deny\`: E2B lets allow win, so the deny would be ignored. ` +
-        `List explicit allowed hosts/CIDRs instead, or use a backend that ` +
-        `applies deny-precedence (e.g. vercel()).`,
-    );
+    if (Object.keys(rules).length > 0) {
+      // A per-domain transform only applies to a host that is in `allowOut`,
+      // which contradicts the empty `allowOut` that an allow-all requires. We
+      // can't honor allow-all + per-domain transforms + deny at once, so refuse.
+      throw new Error(
+        `E2B network policy cannot combine a catch-all allow ("*") with both ` +
+          `\`subnets.deny\` and per-domain transform rules. Drop the catch-all ` +
+          `and list explicit allowed hosts, or remove the transforms.`,
+      );
+    }
+    return { denyOut };
   }
 
   const update: SandboxNetworkUpdate = {};
-  // Anything not explicitly allowed is denied (matches Vercel semantics) by
+  // Anything not explicitly allowed is denied (matches the upstream semantics) by
   // restricting egress to the allow-list. An empty allow-list means deny-all.
   update.allowOut = allowOut;
   if (denyOut.length > 0) update.denyOut = denyOut;
@@ -106,13 +115,13 @@ function mapDomainRules(
       throw new Error(
         `E2B network policy for "${domain}" cannot honor a per-rule \`match\` ` +
           `condition — E2B applies header transforms to every request to a host. ` +
-          `Remove \`match\` or use a backend that supports it (e.g. vercel()).`,
+          `Remove \`match\` or use a backend that supports it.`,
       );
     }
     if (rule.forwardURL !== undefined) {
       throw new Error(
         `E2B network policy for "${domain}" cannot honor \`forwardURL\` request ` +
-          `proxying — no E2B equivalent. Use a backend that supports it (e.g. vercel()).`,
+          `proxying — no E2B equivalent. Use a backend that supports it.`,
       );
     }
     const headers: Record<string, string> = {};
