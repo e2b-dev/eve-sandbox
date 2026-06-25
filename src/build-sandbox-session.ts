@@ -5,6 +5,7 @@ import type {
   SandboxReadTextFileOptions,
   SandboxNetworkPolicy,
 } from "eve/sandbox";
+import { bufferToStream, streamToBuffer, streamToString } from "./stream-utils";
 
 /**
  * The small set of byte-oriented primitives our E2B session is built from.
@@ -56,8 +57,8 @@ export function buildSandboxSession(
     async run(options) {
       const process = await internal.spawn(options);
       const [stdout, stderr, { exitCode }] = await Promise.all([
-        collectStreamToString(process.stdout),
-        collectStreamToString(process.stderr),
+        streamToString(process.stdout),
+        streamToString(process.stderr),
         process.wait(),
       ]);
       return { exitCode, stdout, stderr };
@@ -76,7 +77,9 @@ export function buildSandboxSession(
         abortSignal: options.abortSignal,
         path: internal.resolvePath(options.path),
       });
-      return stream === null ? null : streamToBuffer(stream);
+      if (stream === null) return null;
+      const bytes = await streamToBuffer(stream);
+      return new Uint8Array(bytes);
     },
     async readTextFile(options) {
       validateReadTextFileOptions(options);
@@ -120,40 +123,6 @@ export function buildSandboxSession(
     },
     setNetworkPolicy,
   };
-}
-
-async function collectStreamToString(stream: ReadableStream<Uint8Array>): Promise<string> {
-  return new TextDecoder().decode(await streamToBuffer(stream));
-}
-
-async function streamToBuffer(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      chunks.push(value);
-      total += value.length;
-    }
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return out;
-}
-
-function bufferToStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(bytes);
-      controller.close();
-    },
-  });
 }
 
 function validateReadTextFileOptions(options: SandboxReadTextFileOptions): void {

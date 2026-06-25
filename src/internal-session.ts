@@ -3,6 +3,7 @@ import type { Sandbox, CommandStartOpts } from "e2b";
 import type { SandboxSpawnOptions } from "eve/sandbox";
 import { createSandboxProcess } from "./e2b-process";
 import type { E2BSessionPrimitives } from "./build-sandbox-session";
+import { streamToString } from "./stream-utils";
 
 /**
  * Eve roots every sandbox at `/workspace`. E2B's default working directory is
@@ -14,19 +15,6 @@ export const WORKSPACE_ROOT = "/workspace";
 /** Single-quote a path for safe use in a `bash -lc` command. */
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
-/** Drain a byte stream to a UTF-8 string (used for `rm` stderr). */
-async function collectStreamToString(stream: ReadableStream<Uint8Array>): Promise<string> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let out = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) out += decoder.decode(value, { stream: true });
-  }
-  return out + decoder.decode();
 }
 
 function resolveWorkspacePath(path: string): string {
@@ -106,10 +94,12 @@ export function createE2BInternalSession(sandbox: Sandbox, id: string): E2BSessi
           signal: abortSignal,
         }),
       );
-      const stderr = collectStreamToString(process.stderr);
+      // Start draining stderr now, but only await it if the command fails.
+      const stderrText = streamToString(process.stderr);
       const { exitCode } = await process.wait();
       if (exitCode !== 0) {
-        throw new Error(`Failed to remove "${path}" (exit ${exitCode}): ${await stderr}`);
+        const stderr = await stderrText;
+        throw new Error(`Failed to remove "${path}" (exit ${exitCode}): ${stderr}`);
       }
     },
   };
