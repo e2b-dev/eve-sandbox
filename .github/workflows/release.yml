@@ -97,7 +97,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish to npm
-        uses: changesets/action@v1
+        # Pinned to a commit SHA: this is the only third-party action in the
+        # privileged publish path (contents/id-token write). First-party
+        # actions/* and pnpm/action-setup stay on major tags, matching e2b's
+        # own release workflow.
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
         with:
           publish: pnpm run publish
           createGithubReleases: true
