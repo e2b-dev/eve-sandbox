@@ -1,3 +1,19 @@
+/**
+ * Portions of this file (the line-range / encoding primitives:
+ * `splitLinesPreservingEndings`, `applyLineRange`, `validateReadTextFileOptions`,
+ * `decodeBytes`, `encodeString`, and the `buildSandboxSession` shape) are adapted
+ * from `src/execution/sandbox/session.js` in Vercel's `eve` package.
+ *
+ * We port rather than import these because eve does not export `buildSandboxSession`
+ * or its internal helpers — they live in eve's private sandbox layer. Mirroring the
+ * logic here lets our E2B-backed `SandboxSession` behave byte-for-byte like eve's
+ * built-in sessions (identical line-range slicing, encoding, and validation), so the
+ * E2B backend is a drop-in for code that expects eve's sandbox semantics.
+ *
+ * eve — Copyright 2026 Vercel, Inc. and contributors (https://vercel.com/)
+ * Licensed under the Apache License, Version 2.0.
+ * See https://github.com/vercel/eve and http://www.apache.org/licenses/LICENSE-2.0
+ */
 import type {
   SandboxSession,
   SandboxProcess,
