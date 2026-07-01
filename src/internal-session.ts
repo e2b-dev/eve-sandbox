@@ -45,7 +45,13 @@ export function createE2BInternalSession(sandbox: Sandbox, id: string): E2BSessi
           onStdout,
           onStderr,
           signal: abortSignal,
-          cwd: workingDirectory ?? WORKSPACE_ROOT,
+          // Resolve like every other path: a relative `workingDirectory` anchors
+          // to /workspace (E2B would otherwise run it from the user home, out of
+          // step with our file paths); absolute passes through; undefined = root.
+          cwd:
+            workingDirectory === undefined
+              ? WORKSPACE_ROOT
+              : resolveWorkspacePath(workingDirectory),
         };
         return sandbox.commands.run(command, opts);
       });
@@ -109,7 +115,11 @@ export async function ensureWorkspace(sandbox: Sandbox): Promise<void> {
   // Try without sudo first (a template may already grant write at the root or
   // not ship sudo), then fall back to sudo + chown — mirrors how the upstream
   // reference backend runs its base-setup step. E2B's base template needs sudo.
-  const plain = await runForResult(sandbox, `mkdir -p ${quoted}`);
+  //
+  // Require the dir to be *writable*, not just present: `mkdir -p` succeeds even
+  // when /workspace already exists but is root-owned (e.g. a custom template), so
+  // `test -w` gates the early return and otherwise falls through to the chown.
+  const plain = await runForResult(sandbox, `mkdir -p ${quoted} && test -w ${quoted}`);
   if (plain.exitCode === 0) return;
 
   const elevated = await runForResult(
