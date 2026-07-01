@@ -38,7 +38,10 @@ export function sanitizeSnapshotName(templateKey: string, identity = ""): string
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 40);
-  const hash = createHash("sha256").update(`${templateKey}\0${identity}`).digest("hex").slice(0, 12);
+  const hash = createHash("sha256")
+    .update(`${templateKey}\0${identity}`)
+    .digest("hex")
+    .slice(0, 12);
   return `${SNAPSHOT_PREFIX}-${slug || "template"}-${hash}`;
 }
 
