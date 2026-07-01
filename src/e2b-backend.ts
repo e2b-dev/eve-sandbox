@@ -119,12 +119,14 @@ function buildE2BSession(sandbox: Sandbox, sessionKey: string) {
  * export default defineSandbox({ backend: e2b({ template: 'base' }) });
  * ```
  *
- * Two-phase lifecycle:
- * - `prewarm()` captures a reusable E2B snapshot (bootstrap + seed files), keyed
- *   by Eve's `templateKey` plus this backend's config. Reused across deploys.
- * - `create()` reconnects to an existing sandbox (by persisted `sandboxId`, or
- *   by `sessionKey` metadata), else forks a fresh one from the snapshot (or the
- *   base template when there is no template).
+ * Two-phase lifecycle (Eve's SandboxBackend contract):
+ * - `prewarm()` runs at build time: captures a reusable E2B snapshot from the
+ *   authored bootstrap + seed files, keyed by Eve's `templateKey` and the
+ *   snapshot-affecting options (base image, envs, network policy), so it's reused
+ *   across deploys.
+ * - `create()` runs at runtime: reattaches to a live sandbox (by persisted
+ *   `sandboxId`, else by `sessionKey`), or opens a fresh one — forked from the
+ *   prewarmed snapshot, or from the base template when there's no snapshot.
  */
 export function e2b(
   options: E2BSandboxBackendOptions = {},
