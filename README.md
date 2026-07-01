@@ -24,26 +24,12 @@ import { e2b } from "@e2b/eve-sandbox";
 
 export default defineSandbox({
   backend: () => e2b({ template: "base" }),
-  async bootstrap({ use }) {
-    const sandbox = await use();
-    await sandbox.run({ command: "sudo apt-get install -y jq" });
-  },
 });
 ```
 
-## How it maps to Eve
-
-Eve's `SandboxBackend` is a two-phase lifecycle. This package implements both
-over the E2B SDK:
-
-| Eve                                                     | E2B                                                                                                    |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `prewarm(templateKey, bootstrap, seedFiles)`            | build a sandbox, run bootstrap, write seeds, `createSnapshot({ name })`                                |
-| `create({ templateKey, sessionKey, existingMetadata })` | reconnect via `Sandbox.connect(sandboxId)`; else fork the snapshot; else `Sandbox.create()` from base  |
-| `captureState()`                                        | persist `{ sandboxId }`                                                                                |
-| `dispose()`                                             | no-op (rely on `autoPause` + reconnect, matching `vercel()`)                                           |
-| session `run` / `spawn` / file I/O                      | `commands.run` / `files.read` / `files.write` (surfaced via `buildSandboxSession`)                     |
-| `setNetworkPolicy`                                      | `updateNetwork` (Vercel `NetworkPolicy` → E2B rules)                                                   |
+For one-time setup (installing packages, seeding files), add Eve's optional
+`bootstrap` hook or `agent/sandbox/workspace/` seed files — this package bakes
+them into a reusable snapshot at build time.
 
 ## Testing
 
