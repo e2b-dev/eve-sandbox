@@ -20,13 +20,15 @@ const ALL_TRAFFIC = "0.0.0.0/0";
  * - `"allow-all"` / catch-all `"*"` with no exclusions → `allowInternetAccess`.
  * - `"deny-all"` / an empty allow-list → `allowInternetAccess: false`.
  * - catch-all `"*"` + `subnets.deny` → unset `allowOut`, deny the listed CIDRs.
- * - an allow-list → `allowOut` + `denyOut: [ALL_TRAFFIC, …subnets.deny]`, plus
- *   per-domain `rules` for header `transform`s.
+ * - an allow-list → `allowOut` + `denyOut: [ALL_TRAFFIC]`, plus per-domain `rules`
+ *   for header `transform`s.
  *
  * Not expressible in E2B — we throw rather than silently weaken the policy:
  * - per-rule `match` conditions and `forwardURL` proxying,
  * - any header `transform` combined with a catch-all allow (a transform host
- *   must be allow-listed, which an allow-all can't also be).
+ *   must be allow-listed, which an allow-all can't also be),
+ * - `subnets.deny` alongside an allow-list (allow wins over deny in E2B, so the
+ *   deny would never take effect — use `"*"` + `subnets.deny` for deny-lists).
  */
 export function toE2BNetworkUpdate(policy: SandboxNetworkPolicy): SandboxNetworkUpdate {
   if (policy === "allow-all") {
@@ -90,14 +92,26 @@ export function toE2BNetworkUpdate(policy: SandboxNetworkPolicy): SandboxNetwork
     return { allowInternetAccess: false };
   }
 
+  // Fail closed on a deny inside an allow-list. E2B applies allow rules with
+  // absolute precedence over deny (regardless of CIDR specificity), so a
+  // `subnets.deny` here is at best redundant (anything outside the allow-list is
+  // already denied by the catch-all) and at worst silently unenforced (a deny
+  // that overlaps an allowed range never takes effect). Rather than emit a policy
+  // that quietly permits a "denied" host, reject it.
+  if (subnetDeny.length > 0) {
+    throw new Error(
+      `E2B network policy: an allow-list can't be combined with \`subnets.deny\`. ` +
+        `E2B always gives allow rules precedence over deny, so the "denied" hosts ` +
+        `would stay reachable. Choose one instead:\n` +
+        `  • allow everything except some hosts → { allow: ["*"], subnets: { deny: [...] } }\n` +
+        `  • allow only specific hosts → list them in \`allow\` and drop \`subnets.deny\` ` +
+        `(anything not in the allow-list is already blocked).`,
+    );
+  }
+
   // Restricting to an allow-list requires ALL_TRAFFIC in `denyOut`; allow takes
   // precedence, so the listed hosts pass and everything else is denied.
-  // (`subnets.deny` is already covered by the catch-all deny — listing it again
-  // is informational; note a deny *within* an allowed range can't be honored.)
-  const update: SandboxNetworkUpdate = {
-    allowOut,
-    denyOut: subnetDeny.length > 0 ? [ALL_TRAFFIC, ...subnetDeny] : [ALL_TRAFFIC],
-  };
+  const update: SandboxNetworkUpdate = { allowOut, denyOut: [ALL_TRAFFIC] };
   if (Object.keys(rules).length > 0) update.rules = rules;
   return update;
 }

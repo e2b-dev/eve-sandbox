@@ -54,19 +54,31 @@ describe("toE2BNetworkUpdate", () => {
           "*": [],
         },
       }),
-    ).toThrowError(/transform/i);
+    ).toThrow(/transform/i);
   });
 
-  it("folds subnets.allow into allowOut and subnets.deny into denyOut", () => {
+  it("folds subnets.allow into allowOut", () => {
     expect(
       toE2BNetworkUpdate({
         allow: ["github.com"],
-        subnets: { allow: ["10.1.0.0/16"], deny: ["10.0.0.0/8"] },
+        subnets: { allow: ["10.1.0.0/16"] },
       }),
     ).toEqual({
       allowOut: ["github.com", "10.1.0.0/16"],
-      denyOut: ["0.0.0.0/0", "10.0.0.0/8"],
+      denyOut: ["0.0.0.0/0"],
     });
+  });
+
+  it("throws on subnets.deny combined with an allow-list (E2B: allow wins over deny)", () => {
+    // E2B applies allow rules with absolute precedence over deny, so a deny inside
+    // an allow-list is never enforced — fail closed instead of silently permitting it.
+    expect(() =>
+      toE2BNetworkUpdate({ allow: ["github.com"], subnets: { deny: ["10.0.0.0/8"] } }),
+    ).toThrow(/allow-list|precedence/i);
+    // Also when the allow-list comes via subnets.allow.
+    expect(() =>
+      toE2BNetworkUpdate({ subnets: { allow: ["10.0.0.0/8"], deny: ["10.1.1.1/32"] } }),
+    ).toThrow(/allow-list|precedence/i);
   });
 
   it("maps a catch-all allow + subnets.deny to denyOut only (E2B's allow-all default)", () => {
@@ -90,7 +102,7 @@ describe("toE2BNetworkUpdate", () => {
         },
         subnets: { deny: ["10.0.0.0/8"] },
       }),
-    ).toThrowError(/transform/i);
+    ).toThrow(/transform/i);
   });
 
   it('throws on a transform attached to the catch-all "*"', () => {
@@ -98,20 +110,20 @@ describe("toE2BNetworkUpdate", () => {
       toE2BNetworkUpdate({
         allow: { "*": [{ transform: [{ headers: { x: "y" } }] }] },
       }),
-    ).toThrowError(/catch-all/i);
+    ).toThrow(/catch-all/i);
   });
 
   it("throws on unsupported per-rule match conditions", () => {
     const policy = {
       allow: { "api.example.com": [{ match: { method: ["POST"] } }] },
     } as unknown as SandboxNetworkPolicy;
-    expect(() => toE2BNetworkUpdate(policy)).toThrowError(/match/i);
+    expect(() => toE2BNetworkUpdate(policy)).toThrow(/match/i);
   });
 
   it("throws on unsupported forwardURL proxying", () => {
     const policy = {
       allow: { "api.example.com": [{ forwardURL: "https://proxy.example" }] },
     } as unknown as SandboxNetworkPolicy;
-    expect(() => toE2BNetworkUpdate(policy)).toThrowError(/forwardURL/i);
+    expect(() => toE2BNetworkUpdate(policy)).toThrow(/forwardURL/i);
   });
 });
