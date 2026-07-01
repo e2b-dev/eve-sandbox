@@ -36,20 +36,20 @@ export default defineSandbox({
 Eve's `SandboxBackend` is a two-phase lifecycle. This package implements both
 over the E2B SDK:
 
-| Eve                                                     | E2B                                                                                                   |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `prewarm(templateKey, bootstrap, seedFiles)`            | build a sandbox, run bootstrap, write seeds, `createSnapshot({ name })`                               |
-| `create({ templateKey, sessionKey, existingMetadata })` | reconnect via `Sandbox.connect(sandboxId)`, else fork the snapshot, else `Sandbox.create()` from base |
-| `captureState()`                                        | persist `{ sandboxId }`                                                                               |
-| `dispose()`                                             | no-op (rely on `autoPause` + reconnect, matching `vercel()`)                                          |
-| session `run`/`spawn`/file I/O                          | `commands.run` / `files.read                                                                          | write`(Eve's`buildSandboxSession` builds the public surface from these primitives) |
-| `setNetworkPolicy`                                      | `updateNetwork` (Vercel `NetworkPolicy` → E2B rules)                                                  |
+| Eve                                                     | E2B                                                                                                    |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `prewarm(templateKey, bootstrap, seedFiles)`            | build a sandbox, run bootstrap, write seeds, `createSnapshot({ name })`                                |
+| `create({ templateKey, sessionKey, existingMetadata })` | reconnect via `Sandbox.connect(sandboxId)`; else fork the snapshot; else `Sandbox.create()` from base  |
+| `captureState()`                                        | persist `{ sandboxId }`                                                                                |
+| `dispose()`                                             | no-op (rely on `autoPause` + reconnect, matching `vercel()`)                                           |
+| session `run` / `spawn` / file I/O                      | `commands.run` / `files.read` / `files.write` (surfaced via `buildSandboxSession`)                     |
+| `setNetworkPolicy`                                      | `updateNetwork` (Vercel `NetworkPolicy` → E2B rules)                                                   |
 
 ## Testing
 
 ```bash
-npm test          # unit tests (no credentials needed)
-npm run type-check
+pnpm test          # unit tests (no credentials needed)
+pnpm type-check
 ```
 
 The unit suite covers the network-policy mapping, snapshot naming/dedup, the
@@ -58,7 +58,7 @@ integration test in `test/` boots a real E2B sandbox and **auto-skips unless
 `E2B_API_KEY` is set**:
 
 ```bash
-E2B_API_KEY=... npm test   # also runs the live sandbox round-trip
+E2B_API_KEY=... pnpm test   # also runs the live sandbox round-trip
 ```
 
 ### Notes & limitations
