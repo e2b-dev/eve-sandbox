@@ -109,7 +109,8 @@ function buildE2BSession(sandbox: Sandbox, sessionKey: string) {
  * firewall capable of domain-level network policies and credential brokering.
  *
  * Requires `E2B_API_KEY` (or pass `apiKey`). Configuring this backend pins it
- * unconditionally — when you want fallback behavior, use `defaultBackend()`.
+ * unconditionally — E2B runs in every environment (local dev, CI, hosted) and is
+ * never substituted; if it's unreachable, creation fails rather than falling back.
  *
  * ```ts
  * // agent/sandbox.ts
