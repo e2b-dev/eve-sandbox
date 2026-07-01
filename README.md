@@ -49,9 +49,10 @@ E2B_API_KEY=... pnpm test   # also runs the live sandbox round-trip
 
 ### Notes & limitations
 
-- Sessions root at `/workspace` (Eve's convention); created in base setup.
-- Sandboxes default to `autoPause: true` so Eve can reconnect after a cold start.
-  A killed sandbox loses state and Eve will not rerun `onSession()`.
-- Network policy: domain allow-lists and header `transform`s map to E2B rules.
-  Per-rule `match` conditions and `forwardURL` proxying have no E2B equivalent
-  and throw (rather than silently dropping a security directive).
+- **Auto-pause (default on).** A session's sandbox pauses instead of being killed
+  on idle timeout, so Eve reconnects to it and keeps its state across cold starts.
+  Pass `autoPause: false` to kill on timeout instead — but then Eve can't reconnect
+  and won't rerun `onSession()`.
+- **Network policy.** Domain allow-lists and header `transform`s translate to E2B
+  rules. Anything E2B can't express — per-rule `match` conditions and `forwardURL`
+  proxying — throws, rather than being silently dropped.
