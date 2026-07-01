@@ -40,7 +40,7 @@ export function createE2BInternalSession(sandbox: Sandbox, id: string): E2BSessi
       return createSandboxProcess(abortSignal, ({ onStdout, onStderr }) => {
         const opts: CommandStartOpts & { background: true } = {
           background: true,
-          envs: env, // NOTE: E2B's option is `envs`, not `env`.
+          envs: env,
           timeoutMs: 0, // disable E2B's 60s default; spawned processes are long-lived.
           onStdout,
           onStderr,
