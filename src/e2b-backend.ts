@@ -63,6 +63,46 @@ export interface E2BSandboxBackendOptions {
   createOptions?: SandboxOpts;
 }
 
+/** Extract a human-readable message from an unknown thrown value. */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Translate Eve's {@link SandboxNetworkPolicy} into an E2B network update for a
+ * live sandbox. A named factory (not an inline closure) so the live-turn path
+ * and the prewarm bootstrap path share one policy-application implementation.
+ */
+function createE2BNetworkPolicySetter(
+  sandbox: Sandbox,
+): (policy: SandboxNetworkPolicy) => Promise<void> {
+  return (policy) => sandbox.updateNetwork(toE2BNetworkUpdate(policy));
+}
+
+/**
+ * Build the public {@link SandboxSession} plus its `use()` closure over one live
+ * sandbox. Shared by {@link makeHandle} (live agent turns) and `prewarm`'s
+ * bootstrap so both construct the session and apply `networkPolicy` identically —
+ * building it in one place makes build-vs-run network drift structurally impossible.
+ */
+function buildE2BSession(sandbox: Sandbox, sessionKey: string) {
+  const setNetworkPolicy = createE2BNetworkPolicySetter(sandbox);
+  const session = buildSandboxSession(
+    createE2BInternalSession(sandbox, sessionKey),
+    setNetworkPolicy,
+  );
+  // Opens the session, applying an optional per-call network policy first. Named
+  // to match Eve's `SandboxSessionUseFn`: it becomes the handle's `useSessionFn`
+  // and the `use` an author calls inside `bootstrap`/`onSession`.
+  const useSessionFn = async (useOptions?: E2BSandboxUseOptions) => {
+    if (useOptions?.networkPolicy) {
+      await setNetworkPolicy(useOptions.networkPolicy);
+    }
+    return session;
+  };
+  return { session, useSessionFn };
+}
+
 /**
  * Constructs the E2B sandbox backend: ephemeral cloud sandboxes via
  * [e2b](https://www.npmjs.com/package/e2b), with snapshot-backed templates and a
@@ -149,7 +189,7 @@ export function e2b(
     policy: SandboxNetworkPolicy | undefined,
   ): Promise<void> {
     if (!policy || policy === "allow-all") return;
-    await sandbox.updateNetwork(toE2BNetworkUpdate(policy));
+    await createE2BNetworkPolicySetter(sandbox)(policy);
   }
 
   /** Create a sandbox from the configured base template (or E2B's default). */
@@ -163,18 +203,10 @@ export function e2b(
     sandbox: Sandbox,
     sessionKey: string,
   ): SandboxBackendHandle<E2BSandboxUseOptions> {
-    const internal = createE2BInternalSession(sandbox, sessionKey);
-    const setNetworkPolicy = (policy: SandboxNetworkPolicy) =>
-      sandbox.updateNetwork(toE2BNetworkUpdate(policy));
-    const session = buildSandboxSession(internal, setNetworkPolicy);
+    const { session, useSessionFn } = buildE2BSession(sandbox, sessionKey);
     return {
       session,
-      useSessionFn: async (useOptions?: E2BSandboxUseOptions) => {
-        if (useOptions?.networkPolicy) {
-          await setNetworkPolicy(useOptions.networkPolicy);
-        }
-        return session;
-      },
+      useSessionFn,
       async captureState() {
         return {
           backendName: BACKEND_NAME,
@@ -226,66 +258,104 @@ export function e2b(
     return null;
   }
 
+  /**
+   * Open a live session: reconnect to an existing sandbox, else open a fresh one
+   * from the base template or by forking the prewarmed snapshot. Throws provider
+   * errors raw and Eve's typed provisioning error directly; `create()` is the
+   * single boundary that adds session context (so coverage can't drift per-path).
+   */
+  async function openSession(
+    input: SandboxBackendCreateInput,
+  ): Promise<SandboxBackendHandle<E2BSandboxUseOptions>> {
+    // Reconnect to an existing session first, regardless of templateKey.
+    const existing = await reconnect(input);
+    if (existing) return makeHandle(existing, input.sessionKey);
+
+    // Otherwise open a fresh session: base template (no bootstrap/seeds), or a
+    // fork of the prewarmed snapshot.
+    const createOptions = baseCreateOptions(input.sessionKey, input.tags);
+    return input.templateKey === null
+      ? createFromBaseTemplate(createOptions, input.sessionKey)
+      : createFromSnapshot(input.templateKey, createOptions, input.sessionKey);
+  }
+
+  /** Open a fresh session from the base template (no bootstrap/seed state). */
+  async function createFromBaseTemplate(
+    createOptions: SandboxOpts,
+    sessionKey: string,
+  ): Promise<SandboxBackendHandle<E2BSandboxUseOptions>> {
+    const sandbox = await createConfiguredSandbox(createOptions);
+    return finalizeSession(sandbox, sessionKey, { prepareWorkspace: true });
+  }
+
+  /** Fork a session from the prewarmed snapshot (/workspace + bootstrap baked in). */
+  async function createFromSnapshot(
+    templateKey: string,
+    createOptions: SandboxOpts,
+    sessionKey: string,
+  ): Promise<SandboxBackendHandle<E2BSandboxUseOptions>> {
+    const name = sanitizeSnapshotName(templateKey, snapshotIdentity);
+    const snapshot = await findSnapshotByName(name, connection);
+    if (!snapshot) {
+      throw new SandboxTemplateNotProvisionedError({ backendName: BACKEND_NAME, templateKey });
+    }
+    let sandbox: Sandbox;
+    try {
+      sandbox = await Sandbox.create(snapshot.snapshotId, createOptions);
+    } catch (error) {
+      // The named snapshot existed at lookup but is gone/unusable now (deleted
+      // between deploys, GC'd, etc.). E2B reports this as a 404 `SandboxError`
+      // ("template '<id>' not found"), not a typed not-found error — so match on
+      // that and surface a provisioning error, letting Eve re-run prewarm instead
+      // of bubbling a raw provider error.
+      const isMissing =
+        error instanceof SandboxNotFoundError ||
+        (error instanceof SandboxError && /not found|\b404\b/i.test(error.message));
+      if (isMissing) {
+        throw new SandboxTemplateNotProvisionedError({ backendName: BACKEND_NAME, templateKey });
+      }
+      throw error;
+    }
+    return finalizeSession(sandbox, sessionKey, { prepareWorkspace: false });
+  }
+
+  /**
+   * Prepare a freshly-acquired sandbox and wrap it in a handle, killing it if any
+   * setup step fails so a half-initialized sandbox never leaks. `prepareWorkspace`
+   * creates `/workspace` for base sandboxes; snapshot forks already carry it.
+   */
+  async function finalizeSession(
+    sandbox: Sandbox,
+    sessionKey: string,
+    { prepareWorkspace }: { prepareWorkspace: boolean },
+  ): Promise<SandboxBackendHandle<E2BSandboxUseOptions>> {
+    try {
+      if (prepareWorkspace) await ensureWorkspace(sandbox);
+      await applyInitialNetworkPolicy(sandbox, options.networkPolicy);
+      return makeHandle(sandbox, sessionKey);
+    } catch (error) {
+      await sandbox.kill().catch(() => {});
+      throw error;
+    }
+  }
+
   return {
     name: BACKEND_NAME,
 
     async create(
       input: SandboxBackendCreateInput,
     ): Promise<SandboxBackendHandle<E2BSandboxUseOptions>> {
-      // Try existing-session reconnect first, regardless of templateKey.
-      const existing = await reconnect(input);
-      if (existing) return makeHandle(existing, input.sessionKey);
-
-      const createOptions = baseCreateOptions(input.sessionKey, input.tags);
-
-      // templateKey === null → no bootstrap/seeds: create from the base template.
-      if (input.templateKey === null) {
-        const sandbox = await createConfiguredSandbox(createOptions);
-        try {
-          await ensureWorkspace(sandbox);
-          await applyInitialNetworkPolicy(sandbox, options.networkPolicy);
-          return makeHandle(sandbox, input.sessionKey);
-        } catch (error) {
-          await sandbox.kill().catch(() => {});
-          throw error;
-        }
-      }
-
-      // Fork from the prewarmed snapshot (includes /workspace + bootstrap state).
-      const name = sanitizeSnapshotName(input.templateKey, snapshotIdentity);
-      const snapshot = await findSnapshotByName(name, connection);
-      if (!snapshot) {
-        throw new SandboxTemplateNotProvisionedError({
-          backendName: BACKEND_NAME,
-          templateKey: input.templateKey,
-        });
-      }
-      let sandbox: Sandbox;
       try {
-        sandbox = await Sandbox.create(snapshot.snapshotId, createOptions);
+        return await openSession(input);
       } catch (error) {
-        // The named snapshot existed at lookup but is gone/unusable now (deleted
-        // between deploys, GC'd, etc.). E2B reports this as a 404 `SandboxError`
-        // ("template '<id>' not found"), not a typed not-found error — so match
-        // on that and surface a provisioning error, letting Eve re-run prewarm
-        // instead of bubbling a raw provider error.
-        const isMissing =
-          error instanceof SandboxNotFoundError ||
-          (error instanceof SandboxError && /not found|\b404\b/i.test(error.message));
-        if (isMissing) {
-          throw new SandboxTemplateNotProvisionedError({
-            backendName: BACKEND_NAME,
-            templateKey: input.templateKey,
-          });
-        }
-        throw error;
-      }
-      try {
-        await applyInitialNetworkPolicy(sandbox, options.networkPolicy);
-        return makeHandle(sandbox, input.sessionKey);
-      } catch (error) {
-        await sandbox.kill().catch(() => {});
-        throw error;
+        // Pass Eve's typed provisioning error through so the runtime can
+        // self-heal (re-prewarm); wrap everything else with backend + session
+        // context, preserving the original via `cause` for debugging.
+        if (SandboxTemplateNotProvisionedError.is(error)) throw error;
+        throw new Error(
+          `E2B backend failed to open sandbox session "${input.sessionKey}": ${errorMessage(error)}`,
+          { cause: error },
+        );
       }
     },
 
@@ -302,21 +372,11 @@ export function e2b(
           // unrestricted, then the configured policy applies, then authored
           // bootstrap runs under it. (No-op for the default "allow-all".)
           await applyInitialNetworkPolicy(sandbox, options.networkPolicy);
-          const internal = createE2BInternalSession(sandbox, input.templateKey);
-          const setNetworkPolicy = (policy: SandboxNetworkPolicy) =>
-            sandbox.updateNetwork(toE2BNetworkUpdate(policy));
-          const session = buildSandboxSession(internal, setNetworkPolicy);
+          const { session, useSessionFn } = buildE2BSession(sandbox, input.templateKey);
 
           if (input.bootstrap) {
             input.log?.("running sandbox bootstrap");
-            await input.bootstrap({
-              use: async (useOptions?: E2BSandboxUseOptions) => {
-                if (useOptions?.networkPolicy) {
-                  await setNetworkPolicy(useOptions.networkPolicy);
-                }
-                return session;
-              },
-            });
+            await input.bootstrap({ use: useSessionFn });
           }
 
           for (const file of input.seedFiles) {
@@ -344,8 +404,16 @@ export function e2b(
         }
       };
 
-      const { reused } = await ensureSnapshot(name, connection, build);
-      return { reused };
+      try {
+        const { reused } = await ensureSnapshot(name, connection, build);
+        return { reused };
+      } catch (error) {
+        if (SandboxTemplateNotProvisionedError.is(error)) throw error;
+        throw new Error(
+          `E2B backend failed to prewarm template "${input.templateKey}": ${errorMessage(error)}`,
+          { cause: error },
+        );
+      }
     },
   };
 }
