@@ -46,13 +46,3 @@ integration test in `test/` boots a real E2B sandbox and **auto-skips unless
 ```bash
 E2B_API_KEY=... pnpm test   # also runs the live sandbox round-trip
 ```
-
-### Notes & limitations
-
-- **Auto-pause (default on).** A session's sandbox pauses instead of being killed
-  on idle timeout, so Eve reconnects to it and keeps its state across cold starts.
-  Pass `autoPause: false` to kill on timeout instead — but then Eve can't reconnect
-  and won't rerun `onSession()`.
-- **Network policy.** Domain allow-lists and header `transform`s translate to E2B
-  rules. Anything E2B can't express — per-rule `match` conditions and `forwardURL`
-  proxying — throws, rather than being silently dropped.
