@@ -270,7 +270,14 @@ export function e2b(
   async function openSession(
     input: SandboxBackendCreateInput,
   ): Promise<SandboxBackendHandle<E2BSandboxUseOptions>> {
-    // Reconnect to an existing session first, regardless of templateKey.
+    // Reconnect to an existing session first, regardless of templateKey. We
+    // intentionally do NOT re-apply the configured `networkPolicy` here (only
+    // fresh creates do, in finalizeSession): a resumed sandbox retains its live
+    // policy, which is the default *plus* any per-session tightening an author
+    // applied via onSession/`use({ networkPolicy })`. Re-stamping the create-time
+    // default on reconnect would clobber that and could loosen a locked-down
+    // session. This matches Eve's own backends (Vercel applies the initial policy
+    // only on fresh create, not on resume).
     const existing = await reconnect(input);
     if (existing) return makeHandle(existing, input.sessionKey);
 
