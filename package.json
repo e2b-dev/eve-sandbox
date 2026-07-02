@@ -9,22 +9,19 @@
     "sandbox",
     "vercel"
   ],
+  "homepage": "https://github.com/e2b-dev/eve-sandbox#readme",
+  "bugs": {
+    "url": "https://github.com/e2b-dev/eve-sandbox/issues"
+  },
   "license": "MIT",
   "author": {
     "name": "FoundryLabs, Inc.",
     "email": "hello@e2b.dev",
     "url": "https://e2b.dev"
   },
-  "homepage": "https://github.com/e2b-dev/eve-sandbox#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/e2b-dev/eve-sandbox.git"
-  },
-  "bugs": {
-    "url": "https://github.com/e2b-dev/eve-sandbox/issues"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "files": [
     "dist/**/*",
@@ -40,6 +37,9 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     }
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "tsup src/index.ts --format esm --dts --clean",
